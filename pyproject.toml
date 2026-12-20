@@ -72,8 +72,13 @@ ignore = ["B008"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
-addopts = "-v --tb=short"
+pythonpath = ["src", "."]
+addopts = "-v --tb=short -p wellmanifest_governance"
+
+[tool.wellmanifest]
+standard = "0.20.180"
+revision = "efcef82f2e32d8347ab738f8706d1364265af3c1"
+gate = "project/governance-check.sh"
 
 [tool.costs]
 # AI Cost tracking configuration
