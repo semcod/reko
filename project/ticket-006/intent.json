@@ -1,0 +1,31 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-006",
+  "summary": "Add test-locked.yml to governance ownership and ignore .docs-standard (Refs #21)",
+  "workstream": "governance",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-006/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    ".gitignore",
+    ".governance/manifest.json",
+    ".github/workflows/test-locked.yml",
+    ".governance/docs.json",
+    "project/ticket-002/README.md",
+    "project/ticket-003/README.md",
+    "project/ticket-004/README.md",
+    "project/ticket-005/README.md"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

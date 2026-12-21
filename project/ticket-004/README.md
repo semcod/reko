@@ -2,7 +2,7 @@
 
 - **ID**: ticket-004
 - **Owner**: tom-sapletta-com
-- **Status**: IN_PROGRESS
+- **Status**: DONE
 - **Workflow state**: EDIT
 - **Created**: 2026-12-20
 - **References**: Refs `PLF-011`, `PLF-037` (parent programme `PLF-012`)

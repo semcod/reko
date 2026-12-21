@@ -2,7 +2,7 @@
 
 - **ID**: ticket-005
 - **Owner**: agent:coding-agent
-- **Status**: IN_PROGRESS
+- **Status**: DONE
 - **Workflow state**: PUBLICATION
 - **Accepted base**: `3907b34dbb84ae76ea8c4e11b2558d7b54f796d4`
 - **References**: PLF-38789, semcod/reko#18
