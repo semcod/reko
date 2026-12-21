@@ -8,6 +8,7 @@ import yaml
 from rich.console import Console
 from rich.table import Table
 
+from reko.ask import handle as ask_handle
 from reko.config import load_config
 from reko.models import FindingKind, RefactorAction, RefactorChange, RefactorPlan
 from reko.refactor.engine import apply_plan
@@ -86,6 +87,33 @@ def scan(
         return
     write_report(report, output, fmt=fmt)
     console.print(f"Report saved to {output}")
+
+
+@app.command("ask")
+def ask_cmd(
+    prompt: str = typer.Argument(..., help="Polecenie PL/EN: skan, podgląd ekstrakcji lub planu."),
+    path: Path | None = typer.Option(None, "--path", help="Katalog projektu."),
+    file: Path | None = typer.Option(None, "--file", help="Plik źródłowy .py."),
+    target: Path | None = typer.Option(None, "--target", "-t", help="Moduł docelowy stałych."),
+    dry_run: bool = typer.Option(
+        True, "--dry-run/--apply", help="Podgląd tylko; --apply nie jest tu dostępny."
+    ),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Plik planu."),
+) -> None:
+    """Wykonaj inspekcję lub zwróć inertny podgląd bez zapisu."""
+    try:
+        result = ask_handle(
+            prompt,
+            path=path,
+            file=file,
+            target=target,
+            dry_run=dry_run,
+            output=output,
+        )
+    except (ValueError, FileNotFoundError, IsADirectoryError) as exc:
+        console.print(f"[red]Błąd:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print_json(json.dumps(result, default=str))
 
 
 @app.command()
