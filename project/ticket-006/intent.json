@@ -13,7 +13,13 @@
     "TODO.md",
     "project/TICKETS.md",
     ".gitignore",
-    ".governance/manifest.json"
+    ".governance/manifest.json",
+    ".github/workflows/test-locked.yml",
+    ".governance/docs.json",
+    "project/ticket-002/README.md",
+    "project/ticket-003/README.md",
+    "project/ticket-004/README.md",
+    "project/ticket-005/README.md"
   ],
   "forbiddenPaths": [
     "project/ticket-*/user-*.md"
