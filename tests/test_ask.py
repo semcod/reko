@@ -28,7 +28,10 @@ def _sample_source(tmp_path: Path) -> Path:
     return source
 
 
-def test_native_inspection_or_preview_pl_en_parity() -> None:
+def test_native_inspection_or_preview_pl_en_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ask, "_apifit", lambda: (None, None))
     pl = ask.inspect("zeskanuj projekt", path=str(FIXTURES))
     en = ask.inspect("inspect project", path=str(FIXTURES))
 
@@ -78,7 +81,7 @@ def test_inspection_or_preview_apifit_parity(
     def fake_ask_context(prompt: str, reg: dict, context: dict) -> dict:
         assert reg["schema"] == "wellmanifest.api-registry/v1"
         spec = ask.match_exact_intent(prompt)
-        argv = ask.build_cli_argv(spec, context)
+        argv = ask.build_apifit_context_argv(spec, context)
         return {
             "schema": "apifit/ask/v1",
             "operation": spec.operation_id,
@@ -102,8 +105,16 @@ def test_inspection_or_preview_apifit_parity(
     assert extract_doc["argv"][-1] == "--dry-run"
 
     monkeypatch.setattr(ask, "_apifit", lambda: (fake_ask, fake_ask_context))
+    extract_ctx_doc = ask.preview(
+        "podgląd ekstrakcji",
+        file=str(source),
+        target=str(target),
+        dry_run=True,
+    )
+    assert extract_ctx_doc["source"] == "apifit-context"
+    assert extract_ctx_doc["executed"] is False
     plan_doc = ask.preview("podgląd planu", path=str(FIXTURES), output=str(tmp_path / "plan.yaml"))
-    assert plan_doc["source"] == "apifit-context"
+    assert plan_doc["source"] == "native"
     assert plan_doc["executed"] is False
 
 
@@ -301,4 +312,34 @@ def test_registry_and_mcp_manifest_parity() -> None:
     } <= set(tools)
     for endpoint in endpoints.values():
         assert endpoint["x-apifit-context"]
+        for spec in endpoint["x-apifit-context"]:
+            assert {"name", "flag", "type", "required"} <= spec.keys()
+            assert spec.keys() <= {"name", "flag", "type", "required", "enum"}
         assert {item["lang"] for item in endpoint["nlIntents"]} == {"pl", "en"}
+
+
+def test_real_apifit_context_parity_if_installed(tmp_path: Path) -> None:
+    pytest.importorskip("apifit.context")
+    source = _sample_source(tmp_path)
+    target = tmp_path / "constants.py"
+
+    inspected = ask.inspect("zeskanuj projekt", path=str(FIXTURES))
+    assert inspected["source"] == "apifit-context"
+    assert inspected["argv"] == ["reko", "scan", str(FIXTURES.resolve())]
+
+    preview = ask.preview(
+        "podgląd ekstrakcji",
+        file=str(source),
+        target=str(target),
+        dry_run=True,
+    )
+    assert preview["source"] == "apifit-context"
+    assert preview["executed"] is False
+    assert preview["argv"] == [
+        "reko",
+        "extract",
+        str(source.resolve()),
+        "--target",
+        str(target.resolve()),
+        "--dry-run",
+    ]

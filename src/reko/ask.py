@@ -60,8 +60,6 @@ class ParamSpec:
             "flag": self.flag,
             "type": self.param_type,
             "required": self.required,
-            "default": self.default,
-            "positional": self.positional,
         }
 
     def to_json_schema(self) -> dict[str, Any]:
@@ -544,12 +542,29 @@ def _apifit() -> tuple[Callable[..., dict[str, Any]] | None, Callable[..., dict[
     return ask, ask_context
 
 
+def build_apifit_context_argv(
+    spec: OperationSpec, validated_args: dict[str, Any]
+) -> list[str]:
+    """Build the canonical ``[flag, value]`` argv emitted by ``apifit.context.ask_context``."""
+    argv = list(spec.cli_argv)
+    for param in spec.params:
+        if param.name not in validated_args:
+            continue
+        value = validated_args[param.name]
+        rendered = ("true" if value else "false") if param.param_type == "boolean" else str(value)
+        argv.extend([param.flag, rendered])
+    return argv
+
+
 def _apifit_source(
     spec: OperationSpec,
     prompt: str,
     context: dict[str, Any],
     expected_argv: list[str],
 ) -> str:
+    # apifit.ask / apifit.context strictly admit readOnly operations only.
+    if not spec.read_only:
+        return "native"
     ask, ask_context = _apifit()
     if ask is None:
         return "native"
@@ -558,7 +573,11 @@ def _apifit_source(
         result = ask_context(prompt, registry(), context)
     else:
         result = ask(prompt, registry())
-    expected = expected_argv if ask_context is not None else list(spec.cli_argv)
+    expected = (
+        build_apifit_context_argv(spec, context)
+        if ask_context is not None
+        else list(spec.cli_argv)
+    )
     if (
         not isinstance(result, dict)
         or result.get("schema") != "apifit/ask/v1"
