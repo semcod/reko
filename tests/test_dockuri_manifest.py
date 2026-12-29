@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -59,6 +60,87 @@ def _resolve_runtime_ref(runtime_ref: str) -> Callable[..., Any]:
         msg = f"runtimeRef target is not callable: {runtime_ref}"
         raise TypeError(msg)
     return cast(Callable[..., Any], fn)
+
+
+def _matches_type(value: Any, expected: str) -> bool:
+    if expected == "null":
+        return value is None
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "object":
+        return isinstance(value, dict)
+    msg = f"Unsupported schema type: {expected!r}"
+    raise AssertionError(msg)
+
+
+def _validate_subset(instance: Any, schema: dict[str, Any], path: str = "$") -> None:
+    if "const" in schema:
+        expected = schema["const"]
+        if type(instance) is not type(expected) or instance != expected:
+            raise ValueError(f"{path}: expected const {expected!r}, got {instance!r}")
+    if "enum" in schema and not any(
+        type(instance) is type(opt) and instance == opt for opt in schema["enum"]
+    ):
+        raise ValueError(f"{path}: {instance!r} not in enum {schema['enum']!r}")
+    if "type" in schema:
+        types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        if not any(_matches_type(instance, t) for t in types):
+            raise ValueError(f"{path}: expected type {types!r}, got {type(instance).__name__}")
+    if isinstance(instance, str):
+        if "minLength" in schema and len(instance) < schema["minLength"]:
+            raise ValueError(f"{path}: length {len(instance)} < minLength {schema['minLength']}")
+        if "pattern" in schema and re.search(schema["pattern"], instance) is None:
+            raise ValueError(f"{path}: {instance!r} does not match pattern {schema['pattern']!r}")
+    if (
+        isinstance(instance, (int, float))
+        and not isinstance(instance, bool)
+        and "minimum" in schema
+        and instance < schema["minimum"]
+    ):
+        raise ValueError(f"{path}: {instance} < minimum {schema['minimum']}")
+    if isinstance(instance, list) and "items" in schema:
+        item_schema = schema["items"]
+        for idx, item in enumerate(instance):
+            _validate_subset(item, item_schema, f"{path}[{idx}]")
+    if isinstance(instance, dict):
+        for req in schema.get("required", []):
+            if req not in instance:
+                raise ValueError(f"{path}: missing required key {req!r}")
+        props = schema.get("properties", {})
+        additional = schema.get("additionalProperties", True)
+        for key, value in instance.items():
+            if key in props:
+                _validate_subset(value, props[key], f"{path}.{key}")
+            elif additional is False:
+                raise ValueError(f"{path}: unexpected additional property {key!r}")
+            elif isinstance(additional, dict):
+                _validate_subset(value, additional, f"{path}.{key}")
+
+
+def _validate_schema(instance: Any, schema: dict[str, Any]) -> None:
+    try:
+        from jsonschema import Draft202012Validator
+    except ModuleNotFoundError:
+        _validate_subset(instance, schema)
+        return
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(instance)
+
+
+def _validation_error_types() -> tuple[type[Exception], ...]:
+    try:
+        from jsonschema import ValidationError
+    except ModuleNotFoundError:
+        return (ValueError,)
+    return (ValueError, ValidationError)
 
 
 class TestDockuriManifest(unittest.TestCase):
@@ -168,3 +250,83 @@ class TestDockuriManifest(unittest.TestCase):
             self.assertIsInstance(effects, dict)
             assert isinstance(effects, dict)
             self.assertEqual(effects.get("writes"), [])
+
+    def test_all_six_output_schemas_are_closed_and_validate_live_outputs(self) -> None:
+        if str(SRC_DIR) not in sys.path:
+            sys.path.insert(0, str(SRC_DIR))
+
+        manifest = _load_manifest()
+        by_id = {str(op["id"]): op for op in manifest["operations"]}
+        self.assertEqual(set(by_id), EXPECTED_OPERATION_IDS)
+        for op_id, op in by_id.items():
+            out_schema = op.get("outputSchema")
+            self.assertIsInstance(out_schema, dict, op_id)
+            assert isinstance(out_schema, dict)
+            if out_schema.get("type") == "object":
+                self.assertIs(out_schema.get("additionalProperties"), False, op_id)
+            elif out_schema.get("type") == "array":
+                items = out_schema.get("items")
+                self.assertIsInstance(items, dict, op_id)
+                assert isinstance(items, dict)
+                self.assertIs(items.get("additionalProperties"), False, op_id)
+
+        err_types = _validation_error_types()
+
+        from reko.ask import preview, validate_prompt_safety
+        from reko.config import load_config
+        from reko.reporters.json_reporter import report_to_dict
+        from reko.scanner.detector import scan_file, scan_project
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            sample_py = tmp_path / "sample.py"
+            sample_py.write_text(
+                "def compute() -> int:\n"
+                '    url = "https://example.invalid/api/v1/items"\n'
+                "    return 42 + len(url)\n",
+                encoding="utf-8",
+            )
+
+            # 1. scan_reko_file
+            file_schema = by_id["scan_reko_file"]["outputSchema"]
+            file_out = [f.model_dump(mode="json") for f in scan_file(sample_py)]
+            _validate_schema(file_out, file_schema)
+            with self.assertRaises(err_types):
+                _validate_schema([{**file_out[0], "kind": "unknown_kind"}], file_schema)
+
+            # 2. scan_reko_project
+            proj_schema = by_id["scan_reko_project"]["outputSchema"]
+            report = scan_project(tmp_path)
+            proj_out = report.model_dump(mode="json")
+            _validate_schema(proj_out, proj_schema)
+            with self.assertRaises(err_types):
+                _validate_schema({**proj_out, "extra": True}, proj_schema)
+
+            # 3. load_reko_config
+            cfg_schema = by_id["load_reko_config"]["outputSchema"]
+            cfg_out = load_config(tmp_path).model_dump(mode="json")
+            _validate_schema(cfg_out, cfg_schema)
+            with self.assertRaises(err_types):
+                _validate_schema({**cfg_out, "extra": True}, cfg_schema)
+
+            # 4. serialize_reko_report
+            rep_schema = by_id["serialize_reko_report"]["outputSchema"]
+            rep_out = report_to_dict(report)
+            _validate_schema(rep_out, rep_schema)
+            with self.assertRaises(err_types):
+                _validate_schema({**rep_out, "extra": True}, rep_schema)
+
+            # 5. validate_reko_prompt_safety
+            vp_schema = by_id["validate_reko_prompt_safety"]["outputSchema"]
+            _validate_schema(validate_prompt_safety("scan project"), vp_schema)
+            with self.assertRaises(err_types):
+                _validate_schema("", vp_schema)
+
+            # 6. preview_reko_ask
+            pv_schema = by_id["preview_reko_ask"]["outputSchema"]
+            pv_out = preview("scan project", path=tmp_path, scope_root=tmp_path)
+            _validate_schema(pv_out, pv_schema)
+            with self.assertRaises(err_types):
+                _validate_schema({**pv_out, "executed": True}, pv_schema)
+            with self.assertRaises(err_types):
+                _validate_schema({**pv_out, "extra": True}, pv_schema)
