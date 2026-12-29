@@ -1,0 +1,176 @@
+{
+  "schema": "wellmanifest.dockuri/manifest/v1",
+  "app": "semcod-reko",
+  "version": "1.0.0",
+  "repository": "https://github.com/semcod/reko",
+  "authority": "catalog_only_no_execution_grant",
+  "grants_execution_authority": false,
+  "operations": [
+    {
+      "id": "scan_reko_file",
+      "uri": "proc://semcod-reko/scan-file/v1",
+      "description": "Scan one Python source file for hardcoded values and inline structures.",
+      "effects": [
+        "read"
+      ],
+      "runtimeRef": "src/reko/scanner/detector.py:scan_file",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "scan_reko_project",
+      "uri": "proc://semcod-reko/scan-project/v1",
+      "description": "Scan a project directory for hardcoded values and repeated literals.",
+      "effects": [
+        "read"
+      ],
+      "runtimeRef": "src/reko/scanner/detector.py:scan_project",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "root"
+        ],
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "load_reko_config",
+      "uri": "proc://semcod-reko/load-config/v1",
+      "description": "Load Reko configuration from YAML or pyproject.toml under a project root.",
+      "effects": [
+        "read"
+      ],
+      "runtimeRef": "src/reko/config.py:load_config",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "root": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "serialize_reko_report",
+      "uri": "proc://semcod-reko/serialize-report/v1",
+      "description": "Serialize a Reko ScanReport into a deterministic JSON-compatible dictionary.",
+      "effects": [
+        "pure"
+      ],
+      "runtimeRef": "src/reko/reporters/json_reporter.py:report_to_dict",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "report"
+        ],
+        "properties": {
+          "report": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "id": "validate_reko_prompt_safety",
+      "uri": "proc://semcod-reko/validate-prompt-safety/v1",
+      "description": "Validate that a bounded Reko ask prompt contains no unsafe shell syntax.",
+      "effects": [
+        "pure"
+      ],
+      "runtimeRef": "src/reko/ask.py:validate_prompt_safety",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "preview_reko_ask",
+      "uri": "proc://semcod-reko/preview-ask/v1",
+      "description": "Match a bounded PL/EN prompt and return an inert read-only preview without writing.",
+      "effects": [
+        "read"
+      ],
+      "runtimeRef": "src/reko/ask.py:preview",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dry_run": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "output": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_root": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
